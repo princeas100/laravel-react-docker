@@ -1,0 +1,36 @@
+# Production React Dockerfile
+FROM node:20-alpine AS build
+
+# Set working directory
+WORKDIR /app
+
+# Copy package files
+COPY frontend/package*.json ./
+
+# Install dependencies
+RUN npm install --production=false
+
+# Copy source code
+COPY frontend/ .
+
+# Set production environment variables
+ENV NODE_ENV=production
+ENV REACT_APP_API_URL=http://localhost:8080/api
+
+# Build the application
+RUN npm run build
+
+# Production stage with Nginx
+FROM nginx:alpine
+
+# Copy build files to nginx
+COPY --from=build /app/build /usr/share/nginx/html
+
+# Copy nginx configuration
+COPY docker/nginx/react.conf /etc/nginx/conf.d/default.conf
+
+# Expose port 80
+EXPOSE 80
+
+# Start nginx
+CMD ["nginx", "-g", "daemon off;"]

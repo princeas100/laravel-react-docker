@@ -1,0 +1,222 @@
+# Define the services (containers) that make up your application
+services:
+  # PHP-FPM service for running Laravel application
+  app:
+    # Build the image from the Dockerfile in the current directory
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # Container name for easy identification
+    container_name: laravel-app
+    # Restart policy - always restart if container stops
+    restart: unless-stopped
+    # Set the working directory inside the container
+    working_dir: /var/www/html
+    # Mount volumes to persist data and enable live development
+    volumes:
+      # Mount current directory to container's web root
+      - ./:/var/www/html
+      # Create a named volume for vendor directory to improve performance
+      - vendor_volume:/var/www/html/vendor
+    # Environment variables for the Laravel application
+    environment:
+      - APP_ENV=local
+      - APP_DEBUG=true
+      - DB_CONNECTION=pgsql
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_DATABASE=laravel
+      - DB_USERNAME=laravel
+      - DB_PASSWORD=secret
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    # Networks this service will be connected to
+    networks:
+      - laravel-network
+    # Services this container depends on
+    depends_on:
+      - postgres
+      - redis
+
+  # Nginx web server service
+  nginx:
+    # Use official Nginx image from Docker Hub
+    image: nginx:alpine
+    # Container name for easy identification
+    container_name: laravel-nginx
+    # Restart policy
+    restart: unless-stopped
+    # Port mapping - host:container
+    ports:
+      # Map host port 8080 to container port 80
+      - "8080:80"
+    # Mount volumes for Nginx configuration and web files
+    volumes:
+      # Mount application files (read-only for security)
+      - ./:/var/www/html:ro
+      # Mount custom Nginx configuration
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+    # Networks this service will be connected to
+    networks:
+      - laravel-network
+    # This service depends on the app service
+    depends_on:
+      - app
+
+  # PostgreSQL database service
+  postgres:
+    # Use official PostgreSQL 15 image
+    image: postgres:15
+    # Container name for easy identification
+    container_name: laravel-postgres
+    # Restart policy
+    restart: unless-stopped
+    # Port mapping for external access (optional)
+    ports:
+      - "5432:5432"
+    # Environment variables for PostgreSQL configuration
+    environment:
+      # Database name to create
+      POSTGRES_DB: laravel
+      # User to create
+      POSTGRES_USER: laravel
+      # Password for the user
+      POSTGRES_PASSWORD: secret
+    # Mount volume to persist database data
+    volumes:
+      # Named volume for PostgreSQL data persistence
+      - postgres_data:/var/lib/postgresql/data
+      # Optional: mount custom PostgreSQL configuration
+      # - ./docker/postgres/postgresql.conf:/etc/postgresql/postgresql.conf
+    # Networks this service will be connected to
+    networks:
+      - laravel-network
+
+  # pgAdmin - Web-based PostgreSQL administration
+  pgadmin:
+    # Use official pgAdmin image
+    image: dpage/pgadmin4:latest
+    # Container name for easy identification
+    container_name: laravel-pgadmin
+    # Restart policy
+    restart: unless-stopped
+    # Port mapping for web access
+    ports:
+      - "8081:80"
+    # Environment variables for pgAdmin configuration
+    environment:
+      # Email to login to pgAdmin
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      # Password to login to pgAdmin
+      PGADMIN_DEFAULT_PASSWORD: admin123
+      # Skip host name verification
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    # Mount volume to persist pgAdmin settings
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    # Networks this service will be connected to
+    networks:
+      - laravel-network
+    # This service depends on the postgres service
+    depends_on:
+      - postgres
+
+  # Redis service for caching and sessions
+  redis:
+    # Use official Redis Alpine image (smaller size)
+    image: redis:alpine
+    # Container name for easy identification
+    container_name: laravel-redis
+    # Restart policy
+    restart: unless-stopped
+    # Port mapping for external access (optional)
+    ports:
+      - "6379:6379"
+    # Mount volume to persist Redis data
+    volumes:
+      # Named volume for Redis data persistence
+      - redis_data:/data
+    # Networks this service will be connected to
+    networks:
+      - laravel-network
+
+  # Optional: Node.js service for asset compilation with live reload
+  node:
+    # Use official Node.js image - updated to version 20 for Vite compatibility
+    image: node:20-alpine
+    # Container name for easy identification
+    container_name: laravel-node
+    # Working directory inside container
+    working_dir: /var/www/html
+    # Mount the application directory
+    volumes:
+      - ./:/var/www/html
+      - node_modules_volume:/var/www/html/node_modules
+    # Expose Vite dev server port
+    ports:
+      - "5173:5173"
+    # Environment variables for Vite
+    environment:
+      - VITE_HOST=0.0.0.0
+      - VITE_PORT=5173
+    # Command to install dependencies and start Vite dev server
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0 --port 5173"
+    # Networks this service will be connected to
+    networks:
+      - laravel-network
+
+  # React frontend service
+  react:
+    # Use official Node.js image for React development
+    image: node:20-alpine
+    # Container name for easy identification
+    container_name: laravel-react-frontend
+    # Working directory inside container
+    working_dir: /app
+    # Mount the frontend directory
+    volumes:
+      - ./frontend:/app
+      - react_node_modules:/app/node_modules
+    # Expose React dev server port
+    ports:
+      - "3000:3000"
+    # Environment variables for React
+    environment:
+      - REACT_APP_API_URL=http://localhost:8080/api
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    # Command to install dependencies and start React dev server
+    command: sh -c "npm install && npm start"
+    # Networks this service will be connected to
+    networks:
+      - laravel-network
+    # This service depends on the app service for API
+    depends_on:
+      - app
+
+# Define named volumes for data persistence
+volumes:
+  # Volume for PostgreSQL data - persists database data between container restarts
+  postgres_data:
+    driver: local
+  # Volume for Redis data - persists cache data between container restarts
+  redis_data:
+    driver: local
+  # Volume for vendor directory - improves performance on macOS/Windows
+  vendor_volume:
+    driver: local
+  # Volume for node_modules - improves performance on macOS/Windows
+  node_modules_volume:
+    driver: local
+  # Volume for React node_modules - improves performance on macOS/Windows
+  react_node_modules:
+    driver: local
+  # Volume for pgAdmin data - persists pgAdmin settings
+  pgadmin_data:
+    driver: local
+
+# Define custom networks
+networks:
+  # Custom bridge network for service communication
+  laravel-network:
+    driver: bridge

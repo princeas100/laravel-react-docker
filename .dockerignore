@@ -1,0 +1,49 @@
+# Git files
+.git
+.gitignore
+
+# Documentation
+README.md
+*.md
+
+# Node modules (will be installed in container)
+node_modules
+npm-debug.log
+
+# Composer vendor (will be installed in container)
+vendor
+
+# Environment files (use docker-compose environment instead)
+.env
+.env.local
+.env.*.local
+
+# IDE files
+.vscode
+.idea
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Log files
+*.log
+logs
+
+# Cache directories
+.cache
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+
+# Test files
+.phpunit.result.cache
+coverage
+
+# Docker files (avoid recursion)
+Dockerfile
+docker-compose.yml
+docker-compose.override.yml

@@ -1,0 +1,110 @@
+# Test Production Images from Docker Hub
+# This compose file uses the images pushed to Docker Hub
+
+version: '3.8'
+
+services:
+  # Laravel API from Docker Hub
+  laravel-api:
+    image: princeas100/laravel-react-api:latest
+    container_name: laravel-api-test
+    restart: unless-stopped
+    environment:
+      - APP_ENV=production
+      - APP_DEBUG=false
+      - APP_KEY=base64:your-app-key-here
+      - DB_CONNECTION=pgsql
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_DATABASE=laravel
+      - DB_USERNAME=laravel
+      - DB_PASSWORD=secret
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+    networks:
+      - test-network
+    depends_on:
+      - postgres
+      - redis
+
+  # Nginx for Laravel API
+  nginx-api:
+    image: nginx:alpine
+    container_name: nginx-api-test
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+    networks:
+      - test-network
+    depends_on:
+      - laravel-api
+
+  # React Frontend from Docker Hub
+  react-frontend:
+    image: princeas100/laravel-react-frontend:latest
+    container_name: react-frontend-test
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    networks:
+      - test-network
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15
+    container_name: postgres-test
+    restart: unless-stopped
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: laravel
+      POSTGRES_USER: laravel
+      POSTGRES_PASSWORD: secret
+    volumes:
+      - postgres_test_data:/var/lib/postgresql/data
+    networks:
+      - test-network
+
+  # Redis Cache
+  redis:
+    image: redis:alpine
+    container_name: redis-test
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_test_data:/data
+    networks:
+      - test-network
+
+  # pgAdmin
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: pgadmin-test
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+      PGADMIN_CONFIG_SERVER_MODE: 'False'
+    volumes:
+      - pgadmin_test_data:/var/lib/pgadmin
+    networks:
+      - test-network
+    depends_on:
+      - postgres
+
+volumes:
+  postgres_test_data:
+    driver: local
+  redis_test_data:
+    driver: local
+  pgadmin_test_data:
+    driver: local
+
+networks:
+  test-network:
+    driver: bridge

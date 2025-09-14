@@ -1,0 +1,58 @@
+# Production Laravel Dockerfile
+FROM php:8.2-fpm-alpine AS base
+
+# Install system dependencies
+RUN apk add --no-cache \
+    build-base \
+    libpng-dev \
+    libjpeg-turbo-dev \
+    freetype-dev \
+    libzip-dev \
+    zip \
+    jpegoptim optipng pngquant gifsicle \
+    unzip \
+    curl \
+    oniguruma-dev \
+    postgresql-dev \
+    icu-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install pdo pdo_pgsql mbstring zip exif pcntl gd intl
+
+# Install Composer
+COPY --from=composer:latest /usr/bin/composer /usr/bin/composer
+
+# Set working directory
+WORKDIR /var/www/html
+
+# Copy composer files and install dependencies
+COPY composer.json composer.lock ./
+COPY artisan ./
+COPY bootstrap/ bootstrap/
+COPY config/ config/
+COPY app/ app/
+COPY database/ database/
+COPY routes/ routes/
+
+RUN composer install --no-dev --optimize-autoloader --no-interaction --no-progress --prefer-dist
+
+# Copy remaining application code
+COPY . .
+
+# Set proper permissions
+RUN chown -R www-data:www-data /var/www/html \
+    && chmod -R 755 /var/www/html/storage \
+    && chmod -R 755 /var/www/html/bootstrap/cache
+
+# Create .env for production (will be overridden by environment variables)
+RUN echo "APP_ENV=production\nAPP_DEBUG=false\nAPP_KEY=\nDB_CONNECTION=pgsql" > .env
+
+# Optimize Laravel for production (skip if there are provider issues)
+RUN php artisan config:cache || true
+RUN php artisan route:cache || true  
+RUN php artisan view:cache || true
+
+# Expose port 9000
+EXPOSE 9000
+
+# Start PHP-FPM
+CMD ["php-fpm"]
